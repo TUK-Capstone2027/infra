@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # 다음 단계들이 POSTGRES_USER 같은 값을 쓰게 example을 환경 변수로도 올림
+      - name: .env 준비
+        run: |
+          cp .env.example .env
+          cat .env >> "$GITHUB_ENV"
+      - name: compose 문법 검사
+        run: docker compose config --quiet
+      - name: 컨테이너 실행
+        run: docker compose up -d --wait
+      - name: Postgres와 pgvector 확인
+        run: |
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+            "select name from pg_available_extensions where name = 'vector'" | grep -qx vector
+      - name: Redis 확인
+        run: docker compose exec -T redis redis-cli ping | grep -qx PONG
+      - name: 정리
+        if: always()
+        run: docker compose down -v
